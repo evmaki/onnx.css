@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f2f1eb" />
+    <meta name="description" content="How ONNX.css compiles fixed-shape neural networks into CSS custom-property dataflow graphs." />
+    <title>About ONNX.css — Neural network inference using stylesheets</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="ONNX.css home"><span class="brand-mark">O</span><span>ONNX.css</span></a>
+      <nav class="site-nav" aria-label="Site navigation"><a href="./">Demo</a><a class="active" href="./about.html" aria-current="page">About</a></nav>
+    </header>
+    <main class="about-view">
+      <section class="about-intro">
+        <p class="eyebrow">About this demo</p>
+        <h1>Neural networks<br>with style...</h1>
+        <p>...sheets. ONNX.css compiles a fixed-shape ONNX graph into a stylesheet, then runs inference using computed CSS functions.</p>
+      </section>
+      <section class="explanation-band" aria-labelledby="how-heading">
+        <div class="explanation-heading"><p class="eyebrow">How it works</p><h2 id="how-heading">An ONNX model becomes a graph of computed styles.</h2></div>
+        <ol class="process-list">
+          <li><span>01</span><div><strong>Decode</strong><p>JavaScript reads the ONNX protobuf and resolves fixed tensor shapes, constants, weights, and graph topology.</p></div><pre class="process-code"><code>model = decode(bytes)
+for (node of model.graph.node)
+  css += expand(node)</code></pre></li>
+          <li><span>02</span><div><strong>Expand</strong><p>Each tensor element in the graph becomes a typed CSS custom property. Operators become expressions referencing earlier properties.</p></div><pre class="process-code"><code>--x0: 0;
+--x1: 0;
+--x2: max(0, calc(var(--x0) + var(--x1)));</code></pre></li>
+          <li><span>03</span><div><strong>Bind</strong><p>Input numbers are written as inline custom properties on a hidden "engine" HTML element.</p></div><pre class="process-code"><code>&lt;div data-onnx-css-engine
+  style="--x0:.7; --x1:-.2"&gt;&lt;/div&gt;</code></pre></li>
+          <li><span>04</span><div><strong>Resolve</strong><p><code>getComputedStyle()</code> on the engine element triggers the browser to evaluate the dependency graph. The final properties are the model outputs.</p></div><pre class="process-code"><code>computed = getComputedStyle(engine)
+logits = ["--x3", "--x4"].map(name =&gt;
+  Number(computed.getPropertyValue(name)))</code></pre></li>
+        </ol>
+      </section>
+      <section class="why-section">
+        <div><p class="eyebrow">Is this practically useful?</p><h2>Not really :)</h2></div>
+        <div class="why-copy"><p>Real inference runtimes are faster, smaller, more precise, better supported, and easier to debug. Compiled CSS can grow to tens of megabytes for a tiny network, and not all ops are supported.</p><p>Regardless, it's cool that you can build a reactive numeric dataflow graph from CSS primitives. Once a model is flattened into scalar expressions, CSS functions provide the building blocks for neural network convolutions, activations, pooling, and matrix multiplication without JavaScript executing those operators.</p></div>
+      </section>
+      <section class="workbench compiler-workbench" aria-label="ONNX to CSS compiler">
+        <div class="load-panel">
+          <div class="section-heading"><span class="step">01</span><div><h2>Try your model</h2><p>Fixed-shape .onnx protobuf</p></div></div>
+          <label class="drop-zone" id="drop-zone" for="model-file">
+            <input id="model-file" type="file" accept=".onnx,application/octet-stream">
+            <span class="upload-icon" aria-hidden="true">⇧</span><strong>Drop an .onnx model</strong><span>or click to browse</span>
+          </label>
+          <aside class="compiler-warning" aria-label="Model compiler warning">
+            <strong>At your own risk</strong>
+            <ul><li>Many ONNX operators are unsupported.</li><li>Models above a few MB may hang the browser.</li></ul>
+          </aside>
+          <p class="compiler-caveat">Models must use fixed tensor topology. Dynamic control flow, runtime-sized outputs, strings, sequences, and sparse or external tensors are not supported.</p>
+        </div>
+        <div class="run-panel compiler-result">
+          <div class="section-heading"><span class="step">02</span><div><h2>Compiled CSS</h2><p id="model-status">Waiting for a model</p></div></div>
+          <div id="compile-empty" class="compile-empty"><span>The generated stylesheet will appear here.</span></div>
+          <div id="compile-result" hidden>
+            <dl class="compiler-stats"><div><dt id="stat-nodes">0</dt><dd>nodes</dd></div><div><dt id="stat-properties">0</dt><dd>properties</dd></div><div><dt id="stat-size">0</dt><dd>CSS size</dd></div></dl>
+            <div class="code-window compact-code"><div class="code-toolbar"><span>model.css <small id="preview-note"></small></span><div><button id="download-button" type="button">Download</button><button id="copy-button" type="button">Copy</button></div></div><pre><code id="css-output"></code></pre></div>
+            <div id="generic-input"></div>
+          </div>
+        </div>
+      </section>
+      <section class="operators-section" aria-labelledby="operators-heading">
+        <div><p class="eyebrow">Current coverage</p><h2 id="operators-heading">Supported ONNX operators</h2><p>Not all ONNX ops are supported, like those that require dynamic control flow.</p></div>
+        <div class="operator-list">
+          <code>Abs</code><code>Add</code><code>ArgMax</code><code>ArgMin</code><code>AveragePool</code><code>BatchNormalization</code><code>Cast</code><code>Clip</code><code>Concat</code><code>Constant</code><code>Conv</code><code>Div</code><code>Elu</code><code>Equal</code><code>Exp</code><code>Expand</code><code>Flatten</code><code>Gather</code><code>Gemm</code><code>GlobalAveragePool</code><code>Greater</code><code>GreaterOrEqual</code><code>HardSigmoid</code><code>HardSwish</code><code>InstanceNormalization</code><code>LayerNormalization</code><code>LeakyRelu</code><code>Log</code><code>MatMul</code><code>Max</code><code>MaxPool</code><code>Min</code><code>Mul</code><code>Identity</code><code>Less</code><code>LessOrEqual</code><code>Neg</code><code>Not</code><code>Pad</code><code>Pow</code><code>Reciprocal</code><code>ReduceL1</code><code>ReduceL2</code><code>ReduceMax</code><code>ReduceMean</code><code>ReduceMin</code><code>ReduceProd</code><code>ReduceSum</code><code>Relu</code><code>Reshape</code><code>Sigmoid</code><code>Softmax</code><code>Shape</code><code>Size</code><code>Softplus</code><code>Softsign</code><code>Sqrt</code><code>Squeeze</code><code>Sub</code><code>Sum</code><code>Tanh</code><code>Tile</code><code>Transpose</code><code>Unsqueeze</code><code>Slice</code><code>Where</code>
+        </div>
+      </section>
+    </main>
+    <footer><span>ONNX.css</span><span class="footer-attribution">2026 | By <a href="https://evanking.io">Evan King</a><a class="github-link" href="https://github.com/evmaki/onnx.css" aria-label="Evan King on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.3 11.3 0 0 0-3.6 22c.6.1.8-.2.8-.5v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.4-1.3-5.4-5.6 0-1.2.4-2.2 1.2-3-.1-.3-.5-1.5.1-3 0 0 1-.3 3.1 1.1a10.6 10.6 0 0 1 5.7 0c2.2-1.4 3.1-1.1 3.1-1.1.6 1.5.2 2.7.1 3 .8.8 1.2 1.8 1.2 3 0 4.3-2.8 5.3-5.4 5.6.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5A11.3 11.3 0 0 0 12 .7Z"/></svg></a></span></footer>
+    <div data-onnx-css-engine aria-hidden="true"></div>
+    <style id="model-styles"></style>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

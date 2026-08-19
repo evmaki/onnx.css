@@ -1,0 +1,57 @@
+# ONNX.CSS
+
+ONNX.CSS compiles supported ONNX graphs into typed CSS custom properties and runs inference through the browser's style engine.
+
+The project is a traditional multipage static site with three separate layers:
+
+1. **Compiler and runtime**: `src/compiler.ts` has no application UI. It decodes ONNX, generates CSS, binds numeric inputs, and reads computed outputs.
+2. **Static documents**: `index.html` contains the complete MNIST interface and `about.html` contains the complete explanation, generic compiler workbench, and operator catalog. Navigation uses ordinary links; page content does not depend on JavaScript rendering.
+3. **Progressive enhancement**: `src/main.ts` binds compilation, inference, canvas, upload, copy, and download behavior to the existing HTML controls. It only creates controls and output whose shape depends on a compiled model.
+
+## Compiler API
+
+```ts
+import {
+  bindInputs,
+  compileOnnx,
+  decodeTensor,
+  readOutputs,
+  supportedOperators,
+} from './src/compiler'
+
+const compiled = compileOnnx(await modelFile.arrayBuffer())
+styleElement.textContent = compiled.css
+
+bindInputs(engineElement, compiled, inputValues)
+const outputValues = readOutputs(engineElement, compiled)
+```
+
+The engine element must have the `data-onnx-css-engine` attribute because generated styles target that stable runtime boundary.
+
+Generated artifacts use compile-scoped base-36 custom-property identifiers, shortest decimal literals that round-trip to the original float32 weights, and compact CSS that retains structural newlines for readable previews. Public input and output bindings remain available through the variable arrays on `CompiledModel`; ONNX tensor names do not appear in the optimized stylesheet.
+
+The compiler supports fixed-shape graphs across these operator families:
+
+- Arithmetic and math: `Add`, `Sub`, `Mul`, `Div`, `Pow`, `Sum`, `Min`, `Max`, `Abs`, `Neg`, `Reciprocal`, `Sqrt`, `Exp`, `Log`, and `Clip`.
+- Neural-network layers: `Conv`, `Gemm`, `MatMul`, `MaxPool`, `AveragePool`, `GlobalAveragePool`, `BatchNormalization`, `InstanceNormalization`, and `LayerNormalization`.
+- Activations: `Relu`, `Sigmoid`, `Tanh`, `LeakyRelu`, `Elu`, `Softplus`, `Softsign`, `HardSigmoid`, `HardSwish`, and `Softmax`.
+- Reductions and selection: `ReduceSum`, `ReduceMean`, `ReduceMin`, `ReduceMax`, `ReduceProd`, `ReduceL1`, `ReduceL2`, `ArgMin`, `ArgMax`, comparisons, `Not`, and `Where`.
+- Static tensor operations: `Constant`, `Reshape`, `Flatten`, `Transpose`, `Concat`, `Squeeze`, `Unsqueeze`, `Slice`, `Gather`, `Expand`, `Tile`, `Pad`, `Shape`, `Size`, `Identity`, and numeric `Cast`.
+
+`supportedOperators` is the authoritative machine-readable list. Multiple runtime graph inputs are exposed through `compiled.inputs` and bound as one flat buffer in graph-input order; the compiler currently resolves one graph output. Tensor topology must be known at compile time, and shape/index tensors used by topology operators must be constant. Convolution expects NCHW tensors and constant weights; grouped convolution is not yet implemented. Control flow, sequences, maps, strings, sparse/external tensors, runtime-sized outputs, and exact non-numeric type semantics are outside the CSS runtime.
+
+## MNIST example
+
+When the user selects **Compile**, the browser loads `public/examples/mnist-8.onnx`, compiles its 12-node LeNet-style graph into 30,852 custom properties, and reveals the drawing interface. Each completed stroke is downsampled to a `1×1×28×28` tensor and its 784 values are bound into CSS. JavaScript performs canvas preprocessing and output presentation; neural-network operators resolve in CSS.
+
+The original model and official validation tensors are retained under `examples/`. See `examples/README.md` for provenance, checksum, and numerical validation against the Model Zoo output.
+
+## Development
+
+```sh
+npm install
+npm run dev
+npm run build
+```
+
+`npm run build` emits both `dist/index.html` and `dist/about.html` with relative asset URLs. The `dist` directory can be deployed unchanged to any ordinary static host, including a subdirectory. Vite and TypeScript are build-time tools only; there is no client-side UI framework or router.

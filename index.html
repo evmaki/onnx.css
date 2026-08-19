@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f2f1eb" />
+    <meta name="description" content="Compile ONNX models into CSS custom properties and run inference in the browser style engine." />
+    <title>ONNX.css — Neural network inference using stylesheets</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="ONNX.css home"><span class="brand-mark">O</span><span>ONNX.css</span></a>
+      <nav class="site-nav" aria-label="Site navigation"><a class="active" href="./" aria-current="page">Demo</a><a href="./about.html">About</a></nav>
+    </header>
+    <main class="mnist-view">
+      <section class="compile-hero" id="top" aria-labelledby="page-title">
+        <p class="eyebrow">ONNX model → CSS stylesheet</p>
+        <h1 id="page-title">ONNX.css</h1>
+        <p>Compile a handwritten digit classifier into a CSS stylesheet, then draw a number and let the browser style engine run inference.</p>
+        <button class="compile-button" id="compile-model" type="button"><span>Compile</span><small>mnist-8.onnx</small></button>
+        <div class="compile-status" id="compile-status" role="status" aria-live="polite">Model ready to compile</div>
+      </section>
+      <div id="compiled-demo" hidden>
+        <section class="demo-heading">
+          <div><p class="eyebrow">Compiled successfully</p><h2>Draw a digit.<br></h2><p>Your browser's style engine will infer the result using a neural network expressed in CSS.</p></div>
+          <div class="model-badge"><span class="ready"></span><strong>Model compiled to CSS</strong><small id="model-summary">Official ONNX Model Zoo / opset 8</small></div>
+        </section>
+        <section class="mnist-lab" aria-label="MNIST drawing classifier">
+          <div class="drawing-panel">
+            <div class="panel-title"><span>01</span><div><h2>Input canvas</h2><p>28×28 tensor</p></div><button id="clear-canvas" type="button">Clear</button></div>
+            <canvas id="digit-canvas" width="280" height="280" aria-label="Draw a handwritten digit"></canvas>
+            <p class="canvas-note">Draw with mouse, trackpad, or touch.</p>
+          </div>
+          <div class="prediction-panel">
+            <div class="panel-title"><span>02</span><div><h2>CSS prediction</h2><p>Argmax of ten computed logits</p></div></div>
+            <div class="prediction-hero"><span>Prediction</span><strong id="predicted-digit">—</strong><small id="prediction-confidence">Waiting for a stroke</small></div>
+            <div class="logit-chart" id="logit-chart">
+              <div class="logit-row" data-digit="0"><span>0</span><div><i></i></div><code>—</code></div>
+              <div class="logit-row" data-digit="1"><span>1</span><div><i></i></div><code>—</code></div>
+              <div class="logit-row" data-digit="2"><span>2</span><div><i></i></div><code>—</code></div>
+              <div class="logit-row" data-digit="3"><span>3</span><div><i></i></div><code>—</code></div>
+              <div class="logit-row" data-digit="4"><span>4</span><div><i></i></div><code>—</code></div>
+              <div class="logit-row" data-digit="5"><span>5</span><div><i></i></div><code>—</code></div>
+              <div class="logit-row" data-digit="6"><span>6</span><div><i></i></div><code>—</code></div>
+              <div class="logit-row" data-digit="7"><span>7</span><div><i></i></div><code>—</code></div>
+              <div class="logit-row" data-digit="8"><span>8</span><div><i></i></div><code>—</code></div>
+              <div class="logit-row" data-digit="9"><span>9</span><div><i></i></div><code>—</code></div>
+            </div>
+            <div class="proof-line"><span>Canvas pixels</span><b>→</b><span>CSS variables</span><b>→</b><span>getComputedStyle()</span></div>
+          </div>
+        </section>
+        <section class="demo-details">
+          <div><span>Model</span><strong>LeNet-style CNN</strong></div><div><span>Graph</span><strong>12 ONNX nodes</strong></div><div><span>Runtime</span><strong>30,852 CSS properties</strong></div><div><span>Output</span><strong>10 raw logits</strong></div>
+        </section>
+        <div class="css-jump"><a href="#compiled-css">View generated CSS <span>↓</span></a></div>
+        <section class="demo-css-section" id="compiled-css">
+          <div class="demo-css-heading"><div><p class="eyebrow">Generated artifact</p><h2>Raw compiled CSS</h2></div><p id="demo-css-summary"></p></div>
+          <div class="preview-warning"><strong>Preview truncated</strong><span>Only the beginning of the stylesheet is shown. Copy or download to inspect the complete file.</span></div>
+          <div class="code-window demo-code-window">
+            <div class="code-toolbar"><span>mnist-8.css <small>· truncated preview</small></span><div><button id="demo-download-css" type="button">Download full CSS</button><button id="demo-copy-css" type="button">Copy full CSS</button></div></div>
+            <pre><code id="demo-css-output"></code></pre>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer><span>ONNX.css</span><span class="footer-attribution">2026 | By <a href="https://evanking.io">Evan King</a><a class="github-link" href="https://github.com/evmaki/onnx.css" aria-label="Evan King on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.3 11.3 0 0 0-3.6 22c.6.1.8-.2.8-.5v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.4-1.3-5.4-5.6 0-1.2.4-2.2 1.2-3-.1-.3-.5-1.5.1-3 0 0 1-.3 3.1 1.1a10.6 10.6 0 0 1 5.7 0c2.2-1.4 3.1-1.1 3.1-1.1.6 1.5.2 2.7.1 3 .8.8 1.2 1.8 1.2 3 0 4.3-2.8 5.3-5.4 5.6.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5A11.3 11.3 0 0 0 12 .7Z"/></svg></a></span></footer>
+    <div data-onnx-css-engine aria-hidden="true"></div>
+    <style id="model-styles"></style>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
