@@ -7,9 +7,12 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "export:vae": "node scripts/export-mnist-vae.mjs examples/mnist-vae-decoder.onnx && cp examples/mnist-vae-decoder.onnx public/examples/mnist-vae-decoder.onnx"
+    "export:vae": "node scripts/export-mnist-vae.mjs examples/mnist-vae-decoder.onnx && cp examples/mnist-vae-decoder.onnx public/examples/mnist-vae-decoder.onnx",
+    "export:vad": "node scripts/export-silero-vad-fixed.mjs examples/silero-vad-v6.2.1.onnx examples/silero-vad-v6.2.1-8k-fixed.onnx && cp examples/silero-vad-v6.2.1-8k-fixed.onnx public/examples/silero-vad-v6.2.1-8k-fixed.onnx",
+    "validate:vad": "node scripts/validate-silero-vad-fixed.mjs"
   },
   "devDependencies": {
+    "onnxruntime-node": "^1.27.0",
     "typescript": "~6.0.2",
     "vite": "^8.2.0"
   },

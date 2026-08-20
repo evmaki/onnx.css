@@ -537,7 +537,7 @@ export function compileModel(model: onnx.IModelProto): CompiledModel {
       const columns = b.dims[1]
       if (b.dims[0] !== inner) throw new Error(`${op} tensor dimensions do not align.`)
       const outputVars = varsFor(outputName, rows * columns)
-      output = { dims: rows === 1 ? [columns] : [rows, columns], vars: outputVars }
+      output = { dims: a.dims.length === 1 ? [columns] : [rows, columns], vars: outputVars }
       for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
         const terms = Array.from({ length: inner }, (_, k) => `${expression(a, row * inner + k)} * ${expression(b, k * columns + column)}`)
         if (op === 'Gemm' && c) terms.push(expression(c, broadcastIndex(c, output.dims, row * columns + column)))

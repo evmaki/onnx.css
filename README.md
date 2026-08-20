@@ -48,6 +48,10 @@ The original model and official validation tensors are retained under `examples/
 
 Selecting **MNIST VAE generator** compiles `public/examples/mnist-vae-decoder.onnx`, a fixed-shape decoder-only export of the pretrained [`pszmk/mnist-vae-latent2`](https://huggingface.co/pszmk/mnist-vae-latent2) checkpoint. Two latent values feed three dense layers and produce 784 CSS outputs for a 28×28 image. The export can be reproduced with `npm run export:vae`; the source ONNX artifact is retained under `examples/`.
 
+Selecting **Silero voice activity detector** compiles a fixed-shape export of [Silero VAD v6.2.1](https://github.com/snakers4/silero-vad/releases/tag/v6.2.1). The export pins the newer fixed-window model to 8 kHz and batch 1, accepts 32 prior-context samples plus one 256-sample frame, retains reflection padding and STFT inside ONNX, rewrites 1D convolutions as height-1 2D convolutions, lowers the 128-unit LSTM to primitive arithmetic and activation nodes, and packs speech probability plus recurrent state into one output. It compiles to 8,188 CSS properties and approximately 9.93 MB of CSS. Browser audio decoding, 8 kHz resampling, and context selection happen in JavaScript, while STFT and all neural-network computation resolve through CSS.
+
+`npm run export:vad` reproduces `examples/silero-vad-v6.2.1-8k-fixed.onnx` from the pinned official `examples/silero-vad-v6.2.1.onnx`. `npm run validate:vad` compares probability and all 256 recurrent-state values against the original model across deterministic inputs and carried state; the worst measured absolute error is below `1e-7`. The page analyzes one fixed 32 ms window at a time with zero recurrent state and automatically supplies up to 32 preceding audio samples as model context.
+
 ## Development
 
 ```sh

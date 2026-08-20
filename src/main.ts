@@ -12,7 +12,9 @@ const toast = document.querySelector<HTMLDivElement>('#toast')!
 
 let mnistModel: CompiledModel | null = null
 let vaeModel: CompiledModel | null = null
-let activeDemo: 'classifier' | 'vae' | null = null
+let vadModel: CompiledModel | null = null
+type DemoName = 'classifier' | 'vae' | 'vad'
+let activeDemo: DemoName | null = null
 let renderVae: (() => void) | null = null
 
 function showToast(message: string, isError = false): void {
@@ -26,6 +28,12 @@ function installModel(model: CompiledModel): void {
   engine.removeAttribute('style')
 }
 
+function hideCompiledDemos(): void {
+  document.querySelector<HTMLElement>('#compiled-demo')!.hidden = true
+  document.querySelector<HTMLElement>('#compiled-vae')!.hidden = true
+  document.querySelector<HTMLElement>('#compiled-vad')!.hidden = true
+}
+
 async function compileMnistDemo(): Promise<void> {
   const button = document.querySelector<HTMLButtonElement>('#compile-model')!
   const status = document.querySelector<HTMLElement>('#compile-status')!
@@ -35,8 +43,7 @@ async function compileMnistDemo(): Promise<void> {
   button.classList.add('compiling')
   button.querySelector('span')!.textContent = 'Compiling…'
   status.textContent = 'Loading ONNX and generating CSS properties'
-  document.querySelector<HTMLElement>('#compiled-demo')!.hidden = true
-  document.querySelector<HTMLElement>('#compiled-vae')!.hidden = true
+  hideCompiledDemos()
   modelStyles.textContent = ''
   await new Promise((resolve) => window.setTimeout(resolve, 0))
   try {
@@ -77,8 +84,7 @@ async function compileVaeDemo(): Promise<void> {
   button.classList.add('compiling')
   button.querySelector('span')!.textContent = 'Compiling…'
   status.textContent = 'Loading the pretrained decoder and generating CSS properties'
-  document.querySelector<HTMLElement>('#compiled-demo')!.hidden = true
-  document.querySelector<HTMLElement>('#compiled-vae')!.hidden = true
+  hideCompiledDemos()
   modelStyles.textContent = ''
   await new Promise((resolve) => window.setTimeout(resolve, 0))
   try {
@@ -107,6 +113,47 @@ async function compileVaeDemo(): Promise<void> {
     button.querySelector('span')!.textContent = 'Try again'
     status.textContent = 'Compilation failed'
     showToast(error instanceof Error ? error.message : 'Could not compile the MNIST VAE.', true)
+  }
+}
+
+async function compileVadDemo(): Promise<void> {
+  const button = document.querySelector<HTMLButtonElement>('#compile-model')!
+  const status = document.querySelector<HTMLElement>('#compile-status')!
+  const select = document.querySelector<HTMLSelectElement>('#demo-model')!
+  button.disabled = true
+  select.disabled = true
+  button.classList.add('compiling')
+  button.querySelector('span')!.textContent = 'Compiling…'
+  status.textContent = 'Loading fixed Silero VAD and generating CSS properties'
+  hideCompiledDemos()
+  modelStyles.textContent = ''
+  await new Promise((resolve) => window.setTimeout(resolve, 0))
+  try {
+    if (!vadModel) {
+      const response = await fetch('./examples/silero-vad-v6.2.1-8k-fixed.onnx')
+      if (!response.ok) throw new Error('Could not load the fixed Silero VAD model.')
+      vadModel = compileOnnx(await response.arrayBuffer())
+      renderVadCss(vadModel)
+    }
+    installModel(vadModel)
+    setupVadControls(vadModel)
+    document.querySelector<HTMLElement>('#compiled-vad')!.hidden = false
+    document.querySelector('#vad-model-summary')!.textContent = `${vadModel.nodeCount} nodes · ${vadModel.propertyCount.toLocaleString()} CSS properties`
+    button.classList.remove('compiling')
+    button.classList.add('compiled')
+    button.querySelector('span')!.textContent = 'Compiled'
+    status.textContent = `${formatBytes(vadModel.css.length)} stylesheet ready · load audio below`
+    select.disabled = false
+    activeDemo = 'vad'
+    showToast('Silero VAD compiled to CSS')
+    document.querySelector('#compiled-vad')!.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  } catch (error) {
+    button.disabled = false
+    select.disabled = false
+    button.classList.remove('compiling')
+    button.querySelector('span')!.textContent = 'Try again'
+    status.textContent = 'Compilation failed'
+    showToast(error instanceof Error ? error.message : 'Could not compile Silero VAD.', true)
   }
 }
 
@@ -235,6 +282,138 @@ function renderVaeCss(model: CompiledModel): void {
     showToast('Full decoder CSS copied')
   }
   document.querySelector<HTMLButtonElement>('#vae-download-css')!.onclick = () => downloadCss(model.css, 'mnist-vae-decoder.onnx')
+}
+
+function renderVadCss(model: CompiledModel): void {
+  const previewLength = 18_000
+  const truncated = model.css.length > previewLength
+  document.querySelector('#vad-css-output')!.textContent = `${model.css.slice(0, previewLength)}${truncated ? '\n\n/* … PREVIEW TRUNCATED — DOWNLOAD THE FULL STYLESHEET … */' : ''}`
+  document.querySelector('#vad-css-summary')!.textContent = `${formatBytes(model.css.length)} total · ${model.propertyCount.toLocaleString()} typed properties · ${formatBytes(Math.min(previewLength, model.css.length))} visible`
+  document.querySelector<HTMLButtonElement>('#vad-copy-css')!.onclick = async () => {
+    await navigator.clipboard.writeText(model.css)
+    showToast('Full VAD CSS copied')
+  }
+  document.querySelector<HTMLButtonElement>('#vad-download-css')!.onclick = () => downloadCss(model.css, 'silero-vad-v6.2.1-8k-fixed.css')
+}
+
+function setupVadControls(model: CompiledModel): void {
+  const sampleRate = 8_000
+  const frameSize = 256
+  const contextSize = 32
+  const modelInputSize = contextSize + frameSize
+  const input = document.querySelector<HTMLInputElement>('#vad-audio')!
+  if (input.dataset.ready) return
+  input.dataset.ready = 'true'
+  const position = document.querySelector<HTMLInputElement>('#vad-position')!
+  const analyze = document.querySelector<HTMLButtonElement>('#analyze-audio')!
+  const canvas = document.querySelector<HTMLCanvasElement>('#vad-waveform')!
+  const context = canvas.getContext('2d')!
+  let samples = new Float32Array(0)
+  let playbackContext: AudioContext | null = null
+  let playbackSource: AudioBufferSourceNode | null = null
+
+  const selectedWindow = (): Float32Array => {
+    const start = Number(position.value)
+    const modelInput = new Float32Array(modelInputSize)
+    const contextStart = Math.max(0, start - contextSize)
+    const availableContext = start - contextStart
+    modelInput.set(samples.subarray(contextStart, start), contextSize - availableContext)
+    modelInput.set(samples.subarray(start, start + frameSize), contextSize)
+    return modelInput
+  }
+
+  const drawWindow = (): void => {
+    const chunk = selectedWindow().subarray(contextSize)
+    context.clearRect(0, 0, canvas.width, canvas.height)
+    context.fillStyle = '#111418'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.strokeStyle = '#c9ff33'
+    context.lineWidth = 2
+    context.beginPath()
+    chunk.forEach((value, index) => {
+      const x = index / (chunk.length - 1) * canvas.width
+      const y = canvas.height / 2 - value * canvas.height * .44
+      if (index) context.lineTo(x, y)
+      else context.moveTo(x, y)
+    })
+    context.stroke()
+    document.querySelector('#vad-time')!.textContent = `${(Number(position.value) / sampleRate).toFixed(3)} s`
+  }
+
+  const playSelectedWindow = (): void => {
+    playbackSource?.stop()
+    playbackContext ??= new AudioContext()
+    if (playbackContext.state === 'suspended') void playbackContext.resume()
+    const chunk = selectedWindow().subarray(contextSize)
+    const buffer = playbackContext.createBuffer(1, chunk.length, sampleRate)
+    buffer.getChannelData(0).set(chunk)
+    const source = playbackContext.createBufferSource()
+    source.buffer = buffer
+    source.connect(playbackContext.destination)
+    source.onended = () => {
+      if (playbackSource === source) playbackSource = null
+    }
+    playbackSource = source
+    source.start()
+  }
+
+  position.addEventListener('input', drawWindow)
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      const audioContext = new AudioContext()
+      const decoded = await audioContext.decodeAudioData(await file.arrayBuffer())
+      const mono = new Float32Array(decoded.length)
+      for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+        const channelData = decoded.getChannelData(channel)
+        for (let index = 0; index < mono.length; index++) mono[index] += channelData[index] / decoded.numberOfChannels
+      }
+      const targetLength = Math.max(1, Math.round(mono.length * sampleRate / decoded.sampleRate))
+      samples = Float32Array.from({ length: targetLength }, (_, index) => {
+        const source = index * decoded.sampleRate / sampleRate
+        const before = Math.min(Math.floor(source), mono.length - 1)
+        const after = Math.min(before + 1, mono.length - 1)
+        return mono[before] + (mono[after] - mono[before]) * (source - before)
+      })
+      await audioContext.close()
+      position.max = String(Math.max(0, samples.length - frameSize))
+      position.value = '0'
+      position.disabled = samples.length <= frameSize
+      analyze.disabled = false
+      document.querySelector('#vad-file-name')!.textContent = `${file.name} · ${(samples.length / sampleRate).toFixed(2)} s`
+      document.querySelector('#vad-status')!.textContent = 'Audio ready · choose a window and analyze'
+      drawWindow()
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not decode this audio file.', true)
+    }
+  })
+
+  analyze.addEventListener('click', () => {
+    analyze.disabled = true
+    analyze.textContent = 'Analyzing…'
+    document.querySelector('#vad-status')!.textContent = 'Resolving STFT, convolutions, and recurrent state in CSS'
+    try {
+      playSelectedWindow()
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not play this audio window.', true)
+    }
+    window.setTimeout(() => {
+      const start = performance.now()
+      bindInputs(engine, model, [...selectedWindow(), ...new Float32Array(256)])
+      const output = readOutputs(engine, model)
+      const probability = Math.max(0, Math.min(1, output[0]))
+      const elapsed = performance.now() - start
+      document.querySelector('#vad-verdict')!.textContent = probability >= .5 ? 'Speech' : 'No speech'
+      document.querySelector('#vad-probability')!.textContent = `${(probability * 100).toFixed(2)}%`
+      document.querySelector<HTMLElement>('#vad-meter-fill')!.style.width = `${probability * 100}%`
+      document.querySelector('#vad-status')!.textContent = `257 CSS outputs · ${elapsed.toFixed(0)} ms · state reset for this window`
+      analyze.disabled = false
+      analyze.textContent = 'Analyze selected window'
+    }, 0)
+  })
+
+  drawWindow()
 }
 
 function setupVaeControls(model: CompiledModel): void {
@@ -381,18 +560,20 @@ const demoModel = document.querySelector<HTMLSelectElement>('#demo-model')
 const demoCompileButton = document.querySelector<HTMLButtonElement>('#compile-model')
 
 demoCompileButton?.addEventListener('click', () => {
-  void (demoModel?.value === 'vae' ? compileVaeDemo() : compileMnistDemo())
+  void (demoModel?.value === 'vae' ? compileVaeDemo() : demoModel?.value === 'vad' ? compileVadDemo() : compileMnistDemo())
 })
 const syncDemoSelection = (): void => {
   if (!demoModel || !demoCompileButton) return
-  const selectedDemo = demoModel.value as 'classifier' | 'vae'
+  const selectedDemo = demoModel.value as DemoName
   demoCompileButton.disabled = selectedDemo === activeDemo
   demoCompileButton.classList.remove('compiled', 'compiling')
   demoCompileButton.querySelector('span')!.textContent = selectedDemo === activeDemo ? 'Compiled' : 'Compile'
-  demoCompileButton.querySelector('small')!.textContent = selectedDemo === 'vae' ? 'mnist-vae-decoder.onnx' : 'mnist-8.onnx'
+  demoCompileButton.querySelector('small')!.textContent = selectedDemo === 'vae'
+    ? 'mnist-vae-decoder.onnx'
+    : selectedDemo === 'vad' ? 'silero-vad-v6.2.1-8k-fixed.onnx' : 'mnist-8.onnx'
   document.querySelector('#compile-status')!.textContent = selectedDemo === activeDemo
     ? 'Selected model is active'
-    : `${selectedDemo === 'vae' ? 'Generator' : 'Classifier'} ready to compile`
+    : `${selectedDemo === 'vae' ? 'Generator' : selectedDemo === 'vad' ? 'Voice detector' : 'Classifier'} ready to compile`
 }
 demoModel?.addEventListener('change', syncDemoSelection)
 window.addEventListener('pageshow', syncDemoSelection)

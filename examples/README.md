@@ -24,3 +24,18 @@ Loading `mnist-8.onnx` followed by `mnist-input.pb` produces these logits throug
 ```
 
 The official `mnist-output.pb` values have the same argmax, class `2`. The maximum absolute difference across all ten logits is `0.0004171`.
+
+## Silero VAD fixed-shape export
+
+`silero-vad-v6.2.1.onnx` is the official [Silero VAD v6.2.1](https://github.com/snakers4/silero-vad/releases/tag/v6.2.1) model. Its SHA-256 is `1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3`. `silero-vad-v6.2.1-8k-fixed.onnx` is a reproducible model-surgery artifact generated from it by `npm run export:vad` with these constraints:
+
+- 8 kHz sample rate
+- Batch size 1
+- Fixed 256-sample (32 ms) audio frame with 32 preceding context samples
+- Recurrent state shape `2×1×128`
+- STFT retained inside the ONNX graph
+- 1D convolutions represented as height-1 2D convolutions
+- LSTM lowered to primitive arithmetic and activation nodes
+- Probability, next hidden state, and next cell state packed into one 257-value output
+
+`npm run validate:vad` compares the fixed graph to the official model on deterministic silence, tone, and noise inputs while carrying recurrent state between cases. The worst measured absolute difference across speech probability and all recurrent-state values is below `1e-7` under ONNX Runtime.
