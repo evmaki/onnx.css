@@ -25,7 +25,7 @@ export type CompiledModel = {
 
 export const supportedOperators = [
   'Abs', 'Add', 'ArgMax', 'ArgMin', 'AveragePool', 'BatchNormalization', 'Cast',
-  'Clip', 'Concat', 'Constant', 'Conv', 'Div', 'Elu', 'Equal', 'Exp', 'Expand', 'Flatten',
+  'Clip', 'Concat', 'Constant', 'Conv', 'ConvTranspose', 'Div', 'Elu', 'Equal', 'Exp', 'Expand', 'Flatten',
   'Gather', 'Gemm', 'GlobalAveragePool', 'Greater', 'GreaterOrEqual', 'HardSigmoid',
   'HardSwish', 'InstanceNormalization', 'LayerNormalization', 'LeakyRelu', 'Log', 'MatMul', 'Max', 'MaxPool', 'Min', 'Mul',
   'Identity', 'Less', 'LessOrEqual', 'Neg', 'Not', 'Pad', 'Pow', 'Reciprocal', 'ReduceL1', 'ReduceL2', 'ReduceMax', 'ReduceMean',
@@ -445,6 +445,42 @@ export function compileModel(model: onnx.IModelProto): CompiledModel {
               terms.push(`${expression(a, inputIndex)} * ${expression(b, weightIndex)}`)
             }
           }
+          const outputIndex = ((n * outputChannels + channel) * outputHeight + y) * outputWidth + x
+          outputDeclarations.push(`  ${outputVars[outputIndex]}: calc(${terms.join(' + ')});`)
+        }
+      }
+    } else if (op === 'ConvTranspose') {
+      if (!b?.values || a.dims.length !== 4 || b.dims.length !== 4) throw new Error('ConvTranspose requires NCHW input and constant CMHW weights.')
+      const [batch, inputChannels, inputHeight, inputWidth] = a.dims
+      const [weightChannels, outputChannels, kernelHeight, kernelWidth] = b.dims
+      if (weightChannels !== inputChannels || attributeInt(node, 'group', 1) !== 1) throw new Error('Grouped transposed convolution is not supported.')
+      if (attributeString(node, 'auto_pad')) throw new Error('ConvTranspose auto padding is not supported.')
+      const [strideHeight, strideWidth] = attributeInts(node, 'strides', [1, 1])
+      const [dilationHeight, dilationWidth] = attributeInts(node, 'dilations', [1, 1])
+      const [padTop, padLeft, padBottom, padRight] = attributeInts(node, 'pads', [0, 0, 0, 0])
+      const [outputPadHeight, outputPadWidth] = attributeInts(node, 'output_padding', [0, 0])
+      const outputHeight = strideHeight * (inputHeight - 1) + outputPadHeight + dilationHeight * (kernelHeight - 1) + 1 - padTop - padBottom
+      const outputWidth = strideWidth * (inputWidth - 1) + outputPadWidth + dilationWidth * (kernelWidth - 1) + 1 - padLeft - padRight
+      const outputDims = [batch, outputChannels, outputHeight, outputWidth]
+      const outputVars = varsFor(outputName, tensorSize(outputDims))
+      output = { dims: outputDims, vars: outputVars }
+      for (let n = 0; n < batch; n++) for (let channel = 0; channel < outputChannels; channel++) {
+        for (let y = 0; y < outputHeight; y++) for (let x = 0; x < outputWidth; x++) {
+          const terms: string[] = []
+          for (let inputChannel = 0; inputChannel < inputChannels; inputChannel++) {
+            for (let kernelY = 0; kernelY < kernelHeight; kernelY++) for (let kernelX = 0; kernelX < kernelWidth; kernelX++) {
+              const sourceY = y + padTop - kernelY * dilationHeight
+              const sourceX = x + padLeft - kernelX * dilationWidth
+              if (sourceY % strideHeight || sourceX % strideWidth) continue
+              const inputY = sourceY / strideHeight
+              const inputX = sourceX / strideWidth
+              if (inputY < 0 || inputY >= inputHeight || inputX < 0 || inputX >= inputWidth) continue
+              const inputIndex = ((n * inputChannels + inputChannel) * inputHeight + inputY) * inputWidth + inputX
+              const weightIndex = ((inputChannel * outputChannels + channel) * kernelHeight + kernelY) * kernelWidth + kernelX
+              terms.push(`${expression(a, inputIndex)} * ${expression(b, weightIndex)}`)
+            }
+          }
+          if (c) terms.push(expression(c, channel))
           const outputIndex = ((n * outputChannels + channel) * outputHeight + y) * outputWidth + x
           outputDeclarations.push(`  ${outputVars[outputIndex]}: calc(${terms.join(' + ')});`)
         }

@@ -5,7 +5,7 @@ ONNX.CSS compiles supported ONNX graphs into typed CSS custom properties and run
 The project is a traditional multipage static site with three separate layers:
 
 1. **Compiler and runtime**: `src/compiler.ts` has no application UI. It decodes ONNX, generates CSS, binds numeric inputs, and reads computed outputs.
-2. **Static documents**: `index.html` contains the complete MNIST interface and `about.html` contains the complete explanation, generic compiler workbench, and operator catalog. Navigation uses ordinary links; page content does not depend on JavaScript rendering.
+2. **Static documents**: `index.html` contains both MNIST demos behind a model selector, and `about.html` contains the complete explanation, generic compiler workbench, and operator catalog. Navigation uses ordinary links; page content does not depend on JavaScript rendering.
 3. **Progressive enhancement**: `src/main.ts` binds compilation, inference, canvas, upload, copy, and download behavior to the existing HTML controls. It only creates controls and output whose shape depends on a compiled model.
 
 ## Compiler API
@@ -42,9 +42,11 @@ The compiler supports fixed-shape graphs across these operator families:
 
 ## MNIST example
 
-When the user selects **Compile**, the browser loads `public/examples/mnist-8.onnx`, compiles its 12-node LeNet-style graph into 30,852 custom properties, and reveals the drawing interface. Each completed stroke is downsampled to a `1×1×28×28` tensor and its 784 values are bound into CSS. JavaScript performs canvas preprocessing and output presentation; neural-network operators resolve in CSS.
+The model selector on `index.html` chooses between two demos. Selecting **MNIST classifier** and then **Compile** loads `public/examples/mnist-8.onnx`, compiles its 12-node LeNet-style graph into 30,852 custom properties, and reveals the drawing interface. Each completed stroke is downsampled to a `1×1×28×28` tensor and its 784 values are bound into CSS. JavaScript performs canvas preprocessing and output presentation; neural-network operators resolve in CSS.
 
 The original model and official validation tensors are retained under `examples/`. See `examples/README.md` for provenance, checksum, and numerical validation against the Model Zoo output.
+
+Selecting **MNIST VAE generator** compiles `public/examples/mnist-vae-decoder.onnx`, a fixed-shape decoder-only export of the pretrained [`pszmk/mnist-vae-latent2`](https://huggingface.co/pszmk/mnist-vae-latent2) checkpoint. Two latent values feed three dense layers and produce 784 CSS outputs for a 28×28 image. The export can be reproduced with `npm run export:vae`; the source ONNX artifact is retained under `examples/`.
 
 ## Development
 
@@ -54,4 +56,4 @@ npm run dev
 npm run build
 ```
 
-`npm run build` emits both `dist/index.html` and `dist/about.html` with relative asset URLs. The `dist` directory can be deployed unchanged to any ordinary static host, including a subdirectory. Vite and TypeScript are build-time tools only; there is no client-side UI framework or router.
+`npm run build` emits `dist/index.html` and `dist/about.html` with relative asset URLs. The `dist` directory can be deployed unchanged to any ordinary static host, including a subdirectory. Vite and TypeScript are build-time tools only; there is no client-side UI framework or router.

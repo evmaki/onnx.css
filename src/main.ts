@@ -11,6 +11,9 @@ const modelStyles = document.querySelector<HTMLStyleElement>('#model-styles')!
 const toast = document.querySelector<HTMLDivElement>('#toast')!
 
 let mnistModel: CompiledModel | null = null
+let vaeModel: CompiledModel | null = null
+let activeDemo: 'classifier' | 'vae' | null = null
+let renderVae: (() => void) | null = null
 
 function showToast(message: string, isError = false): void {
   toast.textContent = message
@@ -26,17 +29,24 @@ function installModel(model: CompiledModel): void {
 async function compileMnistDemo(): Promise<void> {
   const button = document.querySelector<HTMLButtonElement>('#compile-model')!
   const status = document.querySelector<HTMLElement>('#compile-status')!
+  const select = document.querySelector<HTMLSelectElement>('#demo-model')!
   button.disabled = true
+  select.disabled = true
   button.classList.add('compiling')
   button.querySelector('span')!.textContent = 'Compiling…'
   status.textContent = 'Loading ONNX and generating CSS properties'
+  document.querySelector<HTMLElement>('#compiled-demo')!.hidden = true
+  document.querySelector<HTMLElement>('#compiled-vae')!.hidden = true
+  modelStyles.textContent = ''
   await new Promise((resolve) => window.setTimeout(resolve, 0))
   try {
-    const response = await fetch('./examples/mnist-8.onnx')
-    if (!response.ok) throw new Error('Could not load the MNIST model.')
-    mnistModel = compileOnnx(await response.arrayBuffer())
+    if (!mnistModel) {
+      const response = await fetch('./examples/mnist-8.onnx')
+      if (!response.ok) throw new Error('Could not load the MNIST model.')
+      mnistModel = compileOnnx(await response.arrayBuffer())
+      renderDemoCss(mnistModel, 'mnist-8.onnx')
+    }
     installModel(mnistModel)
-    renderDemoCss(mnistModel, 'mnist-8.onnx')
     setupCanvas()
     document.querySelector<HTMLElement>('#compiled-demo')!.hidden = false
     document.querySelector('#model-summary')!.textContent = `${mnistModel.nodeCount} nodes · ${mnistModel.propertyCount.toLocaleString()} CSS properties`
@@ -44,14 +54,59 @@ async function compileMnistDemo(): Promise<void> {
     button.classList.add('compiled')
     button.querySelector('span')!.textContent = 'Compiled'
     status.textContent = `${formatBytes(mnistModel.css.length)} stylesheet ready · draw a digit below`
+    select.disabled = false
+    activeDemo = 'classifier'
     showToast('MNIST compiled to CSS')
     document.querySelector('#compiled-demo')!.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } catch (error) {
     button.disabled = false
+    select.disabled = false
     button.classList.remove('compiling')
     button.querySelector('span')!.textContent = 'Try again'
     status.textContent = 'Compilation failed'
     showToast(error instanceof Error ? error.message : 'Could not compile MNIST.', true)
+  }
+}
+
+async function compileVaeDemo(): Promise<void> {
+  const button = document.querySelector<HTMLButtonElement>('#compile-model')!
+  const status = document.querySelector<HTMLElement>('#compile-status')!
+  const select = document.querySelector<HTMLSelectElement>('#demo-model')!
+  button.disabled = true
+  select.disabled = true
+  button.classList.add('compiling')
+  button.querySelector('span')!.textContent = 'Compiling…'
+  status.textContent = 'Loading the pretrained decoder and generating CSS properties'
+  document.querySelector<HTMLElement>('#compiled-demo')!.hidden = true
+  document.querySelector<HTMLElement>('#compiled-vae')!.hidden = true
+  modelStyles.textContent = ''
+  await new Promise((resolve) => window.setTimeout(resolve, 0))
+  try {
+    if (!vaeModel) {
+      const response = await fetch('./examples/mnist-vae-decoder.onnx')
+      if (!response.ok) throw new Error('Could not load the MNIST VAE decoder.')
+      vaeModel = compileOnnx(await response.arrayBuffer())
+      renderVaeCss(vaeModel)
+    }
+    installModel(vaeModel)
+    setupVaeControls(vaeModel)
+    document.querySelector<HTMLElement>('#compiled-vae')!.hidden = false
+    document.querySelector('#vae-model-summary')!.textContent = `${vaeModel.nodeCount} nodes · ${vaeModel.propertyCount.toLocaleString()} CSS properties`
+    button.classList.remove('compiling')
+    button.classList.add('compiled')
+    button.querySelector('span')!.textContent = 'Compiled'
+    status.textContent = `${formatBytes(vaeModel.css.length)} stylesheet ready · move through latent space below`
+    select.disabled = false
+    activeDemo = 'vae'
+    showToast('MNIST VAE compiled to CSS')
+    document.querySelector('#compiled-vae')!.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  } catch (error) {
+    button.disabled = false
+    select.disabled = false
+    button.classList.remove('compiling')
+    button.querySelector('span')!.textContent = 'Try again'
+    status.textContent = 'Compilation failed'
+    showToast(error instanceof Error ? error.message : 'Could not compile the MNIST VAE.', true)
   }
 }
 
@@ -170,8 +225,75 @@ function renderDemoCss(model: CompiledModel, label: string): void {
   document.querySelector<HTMLButtonElement>('#demo-download-css')!.onclick = () => downloadCss(model.css, label)
 }
 
+function renderVaeCss(model: CompiledModel): void {
+  const previewLength = 18_000
+  const truncated = model.css.length > previewLength
+  document.querySelector('#vae-css-output')!.textContent = `${model.css.slice(0, previewLength)}${truncated ? '\n\n/* … PREVIEW TRUNCATED — DOWNLOAD THE FULL STYLESHEET … */' : ''}`
+  document.querySelector('#vae-css-summary')!.textContent = `${formatBytes(model.css.length)} total · ${model.propertyCount.toLocaleString()} typed properties · ${formatBytes(Math.min(previewLength, model.css.length))} visible`
+  document.querySelector<HTMLButtonElement>('#vae-copy-css')!.onclick = async () => {
+    await navigator.clipboard.writeText(model.css)
+    showToast('Full decoder CSS copied')
+  }
+  document.querySelector<HTMLButtonElement>('#vae-download-css')!.onclick = () => downloadCss(model.css, 'mnist-vae-decoder.onnx')
+}
+
+function setupVaeControls(model: CompiledModel): void {
+  if (renderVae) {
+    renderVae()
+    return
+  }
+  const latentX = document.querySelector<HTMLInputElement>('#latent-x')!
+  const latentY = document.querySelector<HTMLInputElement>('#latent-y')!
+  const canvas = document.querySelector<HTMLCanvasElement>('#generated-digit')!
+  const context = canvas.getContext('2d')!
+  let pendingUpdate = 0
+
+  const render = (): void => {
+    pendingUpdate = 0
+    const x = Number(latentX.value)
+    const y = Number(latentY.value)
+    document.querySelector('#latent-x-value')!.textContent = x.toFixed(2)
+    document.querySelector('#latent-y-value')!.textContent = y.toFixed(2)
+    document.querySelector('#latent-coordinate')!.textContent = `(${x.toFixed(2)}, ${y.toFixed(2)})`
+    bindInputs(engine, model, [x, y])
+    const pixels = readOutputs(engine, model)
+    const image = context.createImageData(28, 28)
+    for (let index = 0; index < pixels.length; index++) {
+      const intensity = Math.round(Math.max(0, Math.min(1, pixels[index])) * 255)
+      image.data[index * 4] = intensity
+      image.data[index * 4 + 1] = intensity
+      image.data[index * 4 + 2] = intensity
+      image.data[index * 4 + 3] = 255
+    }
+    context.putImageData(image, 0, 0)
+    const average = pixels.reduce((sum, value) => sum + value, 0) / pixels.length
+    document.querySelector('#generation-status')!.textContent = `${pixels.length} CSS outputs · ${(average * 100).toFixed(1)}% mean intensity`
+  }
+  renderVae = render
+
+  const scheduleRender = (): void => {
+    if (!pendingUpdate) pendingUpdate = window.setTimeout(render, 0)
+  }
+  latentX.addEventListener('input', scheduleRender)
+  latentY.addEventListener('input', scheduleRender)
+  document.querySelectorAll<HTMLButtonElement>('[data-latent]').forEach((button) => button.addEventListener('click', () => {
+    const [x, y] = button.dataset.latent!.split(',')
+    latentX.value = x
+    latentY.value = y
+    scheduleRender()
+  }))
+  document.querySelector<HTMLButtonElement>('#random-latent')!.addEventListener('click', () => {
+    latentX.value = (Math.random() * 6 - 3).toFixed(2)
+    latentY.value = (Math.random() * 6 - 3).toFixed(2)
+    scheduleRender()
+  })
+  render()
+}
+
 function setupCanvas(): void {
   const canvas = document.querySelector<HTMLCanvasElement>('#digit-canvas')!
+  if (canvas.dataset.ready) return
+  canvas.dataset.ready = 'true'
   const context = canvas.getContext('2d', { willReadFrequently: true })!
   context.fillStyle = '#000'
   context.fillRect(0, 0, canvas.width, canvas.height)
@@ -255,5 +377,24 @@ function softmax(values: number[]): number[] {
   return exponentials.map((value) => value / total)
 }
 
-document.querySelector<HTMLButtonElement>('#compile-model')?.addEventListener('click', () => { void compileMnistDemo() })
+const demoModel = document.querySelector<HTMLSelectElement>('#demo-model')
+const demoCompileButton = document.querySelector<HTMLButtonElement>('#compile-model')
+
+demoCompileButton?.addEventListener('click', () => {
+  void (demoModel?.value === 'vae' ? compileVaeDemo() : compileMnistDemo())
+})
+const syncDemoSelection = (): void => {
+  if (!demoModel || !demoCompileButton) return
+  const selectedDemo = demoModel.value as 'classifier' | 'vae'
+  demoCompileButton.disabled = selectedDemo === activeDemo
+  demoCompileButton.classList.remove('compiled', 'compiling')
+  demoCompileButton.querySelector('span')!.textContent = selectedDemo === activeDemo ? 'Compiled' : 'Compile'
+  demoCompileButton.querySelector('small')!.textContent = selectedDemo === 'vae' ? 'mnist-vae-decoder.onnx' : 'mnist-8.onnx'
+  document.querySelector('#compile-status')!.textContent = selectedDemo === activeDemo
+    ? 'Selected model is active'
+    : `${selectedDemo === 'vae' ? 'Generator' : 'Classifier'} ready to compile`
+}
+demoModel?.addEventListener('change', syncDemoSelection)
+window.addEventListener('pageshow', syncDemoSelection)
+syncDemoSelection()
 setupCompiler()

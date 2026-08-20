@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "export:vae": "node scripts/export-mnist-vae.mjs examples/mnist-vae-decoder.onnx && cp examples/mnist-vae-decoder.onnx public/examples/mnist-vae-decoder.onnx"
   },
   "devDependencies": {
     "typescript": "~6.0.2",

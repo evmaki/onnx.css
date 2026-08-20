@@ -20,7 +20,7 @@
         <p>...sheets. ONNX.css compiles a fixed-shape ONNX graph into a stylesheet, then runs inference using computed CSS functions.</p>
       </section>
       <section class="explanation-band" aria-labelledby="how-heading">
-        <div class="explanation-heading"><p class="eyebrow">How it works</p><h2 id="how-heading">An ONNX model becomes a graph of computed styles.</h2></div>
+        <div class="explanation-heading"><h2 id="how-heading">How it works:</h2></div>
         <ol class="process-list">
           <li><span>01</span><div><strong>Decode</strong><p>JavaScript reads the ONNX protobuf and resolves fixed tensor shapes, constants, weights, and graph topology.</p></div><pre class="process-code"><code>model = decode(bytes)
 for (node of model.graph.node)
